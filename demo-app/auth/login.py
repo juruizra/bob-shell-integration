@@ -7,8 +7,8 @@ This module implements a secure authentication system following:
 - Clean architecture patterns
 """
 
-import hashlib
 import secrets
+import bcrypt
 from typing import Optional, Dict, Any
 from datetime import datetime, timedelta
 
@@ -127,36 +127,52 @@ class AuthenticationService:
     
     def _verify_password(self, plain_password: str, password_hash: str) -> bool:
         """
-        Verify password against stored hash using secure comparison.
+        Verify password against stored hash using bcrypt.
+        
+        Uses bcrypt's built-in secure comparison which is resistant to timing attacks.
         
         Args:
             plain_password: Plain text password from user
-            password_hash: Stored password hash
+            password_hash: Stored bcrypt password hash
             
         Returns:
             True if password matches, False otherwise
         """
-        # Hash the provided password
-        computed_hash = self._hash_password(plain_password)
-        
-        # Use secrets.compare_digest for timing-attack resistant comparison
-        return secrets.compare_digest(computed_hash, password_hash)
+        try:
+            # bcrypt.checkpw handles secure comparison internally
+            return bcrypt.checkpw(
+                plain_password.encode('utf-8'),
+                password_hash.encode('utf-8')
+            )
+        except (ValueError, AttributeError):
+            # Invalid hash format or encoding error
+            return False
     
     def _hash_password(self, password: str) -> str:
         """
-        Hash password using SHA-256 with salt.
+        Hash password using bcrypt with automatic salt generation.
         
-        Note: In production, use bcrypt or Argon2 instead of SHA-256
+        bcrypt automatically:
+        - Generates a cryptographically secure random salt
+        - Uses adaptive hashing (configurable work factor)
+        - Includes salt in the output hash
+        - Provides timing-attack resistance
         
         Args:
             password: Plain text password
             
         Returns:
-            Hashed password string
+            Bcrypt hashed password string (includes salt)
         """
-        # In production, use bcrypt.hashpw() or argon2.hash_password()
-        salt = "secure_random_salt_from_config"  # Should be from secure config
-        return hashlib.sha256(f"{password}{salt}".encode()).hexdigest()
+        # Generate salt with work factor of 12 (2^12 = 4096 rounds)
+        # Higher work factor = more secure but slower
+        salt = bcrypt.gensalt(rounds=12)
+        
+        # Hash password with generated salt
+        hashed = bcrypt.hashpw(password.encode('utf-8'), salt)
+        
+        # Return as string (bcrypt returns bytes)
+        return hashed.decode('utf-8')
     
     def _is_account_locked(self, username: str) -> bool:
         """
